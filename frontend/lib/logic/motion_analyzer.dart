@@ -2,66 +2,69 @@ import 'package:google_mlkit_pose_detection/google_mlkit_pose_detection.dart';
 import 'dart:math';
 
 class MotionAnalyzer {
-  PoseLandmark? previousWrist;
+  PoseLandmark? prevRight;
+  PoseLandmark? prevLeft;
+
   List<double> speedHistory = [];
-  final int historySize = 20; // last ~0.7 seconds of motion
+  final int historySize = 20;
+
+  DateTime? lastTime;
 
   String analyze(Pose pose) {
-    final wrist = pose.landmarks[PoseLandmarkType.rightWrist];
-    if (wrist == null) return "regulated";
+    final right = pose.landmarks[PoseLandmarkType.rightWrist];
+    final left = pose.landmarks[PoseLandmarkType.leftWrist];
+
+    if (right == null || left == null) return "regulated";
+
+    final now = DateTime.now();
+    double dt = 0.03; // default frame time
+
+    if (lastTime != null) {
+      dt = now.difference(lastTime!).inMilliseconds / 1000;
+      if (dt == 0) dt = 0.03;
+    }
+    lastTime = now;
 
     double speed = 0;
 
-    // 🔹 Calculate movement speed
-    if (previousWrist != null) {
-      speed = sqrt(
-        pow(wrist.x - previousWrist!.x, 2) +
-        pow(wrist.y - previousWrist!.y, 2),
-      );
+    if (prevRight != null && prevLeft != null) {
+      double rSpeed = sqrt(
+          pow(right.x - prevRight!.x, 2) +
+          pow(right.y - prevRight!.y, 2)) / dt;
+
+      double lSpeed = sqrt(
+          pow(left.x - prevLeft!.x, 2) +
+          pow(left.y - prevLeft!.y, 2)) / dt;
+
+      speed = (rSpeed + lSpeed) / 2;
     }
 
-    previousWrist = wrist;
+    prevRight = right;
+    prevLeft = left;
 
-    // 🔹 Store motion history
     speedHistory.add(speed);
     if (speedHistory.length > historySize) {
       speedHistory.removeAt(0);
     }
 
-    // 🔹 Calculate average speed
-    double avgSpeed = speedHistory.isEmpty
-        ? 0
-        : speedHistory.reduce((a, b) => a + b) / speedHistory.length;
+    double avgSpeed =
+        speedHistory.isEmpty ? 0 : speedHistory.reduce((a, b) => a + b) / speedHistory.length;
 
-    // 🔹 Calculate variability (motion chaos)
-    double variability = _calculateVariability();
+    double variability = _variance(speedHistory);
 
-    // 🔥 REGULATION STABILITY MODEL
+    // 🔥 REGULATION STATE LOGIC
 
-    if (avgSpeed < 4) {
-      return "shutdown"; // very little movement
-    }
+    if (avgSpeed < 10) return "shutdown";
+    if (variability < 50) return "regulated";
+    if (variability > 150 && avgSpeed > 40) return "dysregulated";
 
-    if (variability < 15) {
-      return "regulated"; // rhythmic or calm
-    }
-
-    if (variability > 60 && avgSpeed > 35) {
-      return "dysregulated"; // chaotic motion
-    }
-
-    return "activating"; // building movement
+    return "activating";
   }
 
-  double _calculateVariability() {
-    if (speedHistory.length < 5) return 0;
-
-    double mean = speedHistory.reduce((a, b) => a + b) / speedHistory.length;
-
-    double variance = speedHistory
-        .map((s) => pow(s - mean, 2))
-        .reduce((a, b) => a + b) / speedHistory.length;
-
-    return variance;
+  double _variance(List<double> data) {
+    if (data.length < 5) return 0;
+    double mean = data.reduce((a, b) => a + b) / data.length;
+    return data.map((v) => pow(v - mean, 2)).reduce((a, b) => a + b) / data.length;
   }
 }
+

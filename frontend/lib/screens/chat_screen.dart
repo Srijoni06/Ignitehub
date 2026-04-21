@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import '../logic/motion_sensor_analyzer.dart';
 import '../widgets/avatar_widget.dart';
+import '../logic/regulation_monitor.dart'; // ✅ use THIS
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key});
@@ -11,19 +11,22 @@ class ChatScreen extends StatefulWidget {
 
 class _ChatScreenState extends State<ChatScreen> {
   final TextEditingController _controller = TextEditingController();
-  late MotionSensorAnalyzer sensorAnalyzer;
+  final RegulationMonitor monitor = RegulationMonitor(); // ✅ correct system
 
   String aiReply = "Hi, I’m here with you 💜\nYou can say anything.";
+  String bodyState = "regulated";
 
   @override
   void initState() {
     super.initState();
 
-    // 📱 Start body motion sensor
-    sensorAnalyzer = MotionSensorAnalyzer();
-
-    sensorAnalyzer.onStateChanged = (state) {
+    // 🧠 Listen for body regulation changes
+    monitor.onStateChanged = (state) {
       print("BODY STATE: $state");
+
+      setState(() {
+        bodyState = state;
+      });
 
       if (state == "dysregulated") {
         setState(() {
@@ -32,6 +35,8 @@ class _ChatScreenState extends State<ChatScreen> {
         });
       }
     };
+
+    monitor.startMonitoring(); // 🔥 YOU FORGOT THIS
   }
 
   void sendMessage() {
@@ -47,6 +52,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   void dispose() {
+    monitor.stopMonitoring(); // ✅ stop sensors
     _controller.dispose();
     super.dispose();
   }
@@ -61,13 +67,36 @@ class _ChatScreenState extends State<ChatScreen> {
       body: Column(
         children: [
           const SizedBox(height: 20),
+
+          /// 🤖 Animated Avatar
           const AICaregiverAvatar(),
+
           const SizedBox(height: 20),
+
+          /// 🧠 Body Regulation Status
+          Text(
+            "Body State: $bodyState",
+            style: const TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+
+          const SizedBox(height: 10),
+
+          /// 💬 AI Message Bubble
           Padding(
             padding: const EdgeInsets.all(16),
-            child: Text(aiReply, textAlign: TextAlign.center),
+            child: Text(
+              aiReply,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 16),
+            ),
           ),
+
           const Spacer(),
+
+          /// ⌨️ Input
           Padding(
             padding: const EdgeInsets.all(16),
             child: Row(
